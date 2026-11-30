@@ -1580,6 +1580,191 @@ for (const o of ORACLES) {
   }
 }
 
+// --- branche D-256 (b) : S8, l'acces des agents (serveur MCP) d'un produit a comptes ---------
+// Fait (etude 20261130k du pilot, mesures du 30/11/2026) : sur 19 depots a code lisible, 4 a 5
+// portent des comptes d'utilisateurs, aucun n'offre d'acces aux agents, et nulle part n'est ecrit
+// qu'on l'a decide ainsi. Un seul temoignage fonde le candidat, qui decrit une intention, jamais un
+// controle : la decision D-256 (b) du 30/11/2026 retient l'option O2, un candidat CONDITIONNEL juge
+// en AVERTISSEMENT, hors des dix-neuf cles bloquantes de S4. Regle NEUVE opposable a des
+// referentiels deja scelles : un candidat ni retenu ni ecarte est NOMME en SANS_OBJET, l'exit et le
+// verdict global ne changent pas -- meme idiome que S5, S6 et S7. Fixtures ephemeres, comme S5 : la
+// fixture « rouge » d'une regle qui avertit rend exit 0, elle ne peut donc pas entrer dans la boucle
+// verte/rouge de ORACLES (qui exige exit 1). Les dix-neuf candidats de S4 restent PRESENTS dans la
+// base, pour que la mesure porte sur S8 SEUL et que S4 prouve qu'il n'a pas bouge :
+//   1. VERTE  : comptes + candidat retenu a la surface           -> S8 PASS, S4 19 PASS, exit 0
+//   2. ROUGE  : comptes + candidat ni retenu ni ecarte           -> 1 avertissement qui nomme la cle,
+//                                                                  exit 0, verdict PASS, S4 identique a 1
+//   3. VERTE  : comptes + ecart qui tient                        -> S8 PASS « [ECARTE] », S4 n'accuse
+//                                                                  pas la cle, exit 0
+//   4. ecart au motif trop court                                  -> avertissement nommant `motif`
+//   5. ecart decide par « la session de build »                   -> avertissement nommant `decide_par`
+//   6. un ecart invalide puis un valide                           -> PASS (le premier valide gagne)
+//   7. surface web sans aucun indice de comptes                   -> SANS_OBJET motive, exit 0
+//   8. temoin : le meme produit + un element « Espace client »    -> S8 due, avertissement
+//   9. comptes sans surface web                                   -> SANS_OBJET motive, exit 0
+//  10. remedes du message joues : retenir (1), ecarter (3)        -> plus aucun avertissement
+//  11. non_juge declare la surete reelle et les cinq criteres, et que S8 infere a moitie sa condition
+//  12. la methode ecrit la cle (typologie, SKILL.md, schema) : le skill ne reste pas en retard
+{
+  const tmp = mkdtempSync(join(tmpdir(), 'forge-conception-d256b-'))
+  try {
+    const BASE = [
+      { id: 'S-01', type: 'point-entree', libelle: "Page d'accueil du site" },
+      { id: 'S-02', type: 'point-entree', libelle: 'Aide utilisateur' },
+      { id: 'S-03', type: 'parcours', libelle: 'Onboarding de première connexion' },
+      { id: 'S-04', type: 'objet', libelle: 'Compte utilisateur' },
+      { id: 'S-05', type: 'objet', libelle: 'Favicon' },
+      { id: 'S-06', type: 'parcours', libelle: 'États vides guidés' },
+      { id: 'S-07', type: 'regle', libelle: 'Gestion des erreurs visible' },
+      { id: 'S-08', type: 'point-entree', libelle: 'Mentions légales' },
+      { id: 'S-09', type: 'regle', libelle: 'Responsive mobile' },
+      { id: 'S-10', type: 'regle', libelle: 'Accessibilité RGAA' },
+      { id: 'S-11', type: 'objet', libelle: "Déclaration d'accessibilité" },
+      { id: 'S-12', type: 'point-entree', libelle: 'Lien public partageable du compte client' },
+      { id: 'S-13', type: 'objet', libelle: "Compte d'essai vide" },
+      { id: 'S-14', type: 'regle', libelle: 'Consentement aux traceurs' },
+      { id: 'S-15', type: 'point-entree', libelle: 'Politique de confidentialité' },
+      { id: 'S-16', type: 'objet', libelle: 'Aperçu de partage des pages publiques' },
+      { id: 'S-17', type: 'point-entree', libelle: 'Page 404 par langue' },
+      ...NEUFS_TF2120
+    ]
+    const ACCES = { id: 'S-18', type: 'point-entree', libelle: 'Accès des agents (serveur MCP) en HTTP, à adresse stable' }
+    const ECART = (plus = {}) => ({
+      element: 'acces-agents',
+      motif: 'les données du produit sont publiques : aucun compte n\'a de donnée propre à protéger',
+      decide_par: DECIDEUR_REF, date: '2026-11-30', ...plus
+    })
+    // Le meme produit SANS aucun indice de comptes : les elements dont le libelle dit « compte » ou
+    // « connexion » sont retires ou reformules, et leurs trois candidats de S4 sont ecartes (valides).
+    const SANS_COMPTES = BASE
+      .filter(s => !['S-04', 'S-12', 'S-13'].includes(s.id))
+      .map(s => (s.id === 'S-03' ? { ...s, libelle: 'Onboarding de premier lancement' } : s))
+    const ECARTS_SANS_COMPTES = [
+      { element: 'compte-utilisateur', motif: 'produit sans identification : tout est public, aucun compte n\'existe' },
+      { element: 'lien-public-partageable', motif: 'produit mono-tenant : aucune adresse publique par client' },
+      { element: 'comptes-essai', motif: 'produit mono-tenant : aucun espace client à essayer' }
+    ].map(e => ({ ...e, decide_par: DECIDEUR_REF, date: '2026-11-30' }))
+    const LOT_NUIT = [
+      { id: 'S-01', type: 'point-entree', libelle: 'Import de nuit du fichier fournisseur' },
+      { id: 'S-02', type: 'objet', libelle: 'Compte fournisseur' }
+    ]
+
+    const referentiel = (surface, ecarts) => {
+      const ref = {
+        projet: 'Fixture D-256 (b) (acces des agents, serveur MCP)',
+        besoins: [{ id: 'B-01', enonce: 'Un utilisateur doit atteindre ses données depuis le web.' }],
+        surface,
+        exigences: surface.map((s, i) => ({
+          id: `E-${String(i + 1).padStart(3, '0')}`,
+          besoin: 'B-01',
+          enonce: `Le produit sert ${s.libelle}.`,
+          critere: 'La ressource est affichee.',
+          palier: 'MVP',
+          statut_epistemique: { nature: 'fait constaté', source: 'fixture D-256 (b)' },
+          surface: [s.id],
+          cotation: { impact: 3, confiance: 3, effort: 2 }
+        }))
+      }
+      if (ecarts !== undefined) ref.ecarts_surface_implicite = ecarts
+      return ref
+    }
+    const jouer = (nom, ref) => {
+      const chemin = join(tmp, `EXIGENCES-${nom}.json`)
+      writeFileSync(chemin, JSON.stringify(ref, null, 2) + NL)
+      const r = lancer('oracle-surface.mjs', [chemin])
+      const c = r.rapport?.constats ?? []
+      const s8 = c.filter(x => x.regle === 'S8')
+      const s4 = c.filter(x => x.regle === 'S4')
+      return {
+        code: r.code,
+        verdict: r.rapport?.verdict,
+        non_juge: r.rapport?.non_juge ?? [],
+        s8,
+        s4,
+        avert: s8.filter(x => x.statut === 'SANS_OBJET' && x.message.startsWith('avertissement non bloquant')),
+        fails: c.filter(x => x.statut === 'FAIL'),
+        // Les constats de S4, tels que rendus : « S4 n'a pas bouge » se mesure par leur egalite.
+        s4Rendu: JSON.stringify(s4.map(x => [x.statut, x.ou]))
+      }
+    }
+
+    const retenu = jouer('1-retenu', referentiel([...BASE, ACCES]))
+    const oubli = jouer('2-ni-retenu-ni-ecarte', referentiel(BASE))
+    const ecarte = jouer('3-ecart-qui-tient', referentiel(BASE, [ECART()]))
+    const motifCourt = jouer('4-motif-court', referentiel(BASE, [ECART({ motif: 'public' })]))
+    const parLaSession = jouer('5-session', referentiel(BASE, [ECART({ decide_par: 'la session de build' })]))
+    const invalidePuisValide = jouer('6-invalide-puis-valide', referentiel(BASE, [ECART({ motif: 'public' }), ECART()]))
+    const sansComptes = jouer('7-sans-comptes', referentiel(SANS_COMPTES, ECARTS_SANS_COMPTES))
+    const temoinComptes = jouer('8-temoin-espace-client', referentiel(
+      [...SANS_COMPTES, { id: 'S-19', type: 'point-entree', libelle: 'Espace client' }], ECARTS_SANS_COMPTES))
+    const sansWeb = jouer('9-sans-surface-web', referentiel(LOT_NUIT))
+
+    const lire = (...chemin) => readFileSync(join(ICI, '..', ...chemin), 'utf8')
+    const typologie = lire('skills', 'enumere-la-surface', 'references', 'typologie-surface.md')
+    const skill = lire('skills', 'enumere-la-surface', 'SKILL.md')
+    const schema = lire('skills', 'redige-les-exigences', 'references', 'schema-referentiel.md')
+
+    const cas = [
+      ['1. VERTE : produit a comptes, candidat retenu -> 1 PASS S8, 19 PASS S4, exit 0',
+        retenu.code === 0 && retenu.s8.length === 1 && retenu.s8[0].statut === 'PASS' &&
+        retenu.s4.length === 19 && retenu.s4.every(x => x.statut === 'PASS')],
+      ['2. ROUGE : produit a comptes, candidat ni retenu ni ecarte -> 1 avertissement qui NOMME la cle et le candidat, exit 0, verdict PASS',
+        oubli.code === 0 && oubli.verdict === 'PASS' && oubli.fails.length === 0 &&
+        oubli.s8.length === 1 && oubli.avert.length === 1 &&
+        oubli.avert[0].ou.includes('acces-agents') && oubli.avert[0].message.includes('Accès des agents (serveur MCP)')],
+      ['2b. verdict global inchange : meme exit, meme verdict, S4 identique a la verte, aucun FAIL de plus',
+        oubli.code === retenu.code && oubli.verdict === retenu.verdict && oubli.s4Rendu === retenu.s4Rendu &&
+        oubli.s4.length === 19 && oubli.s4.every(x => x.statut === 'PASS') &&
+        oubli.fails.length === retenu.fails.length],
+      ['3. VERTE : candidat ecarte par un ecart qui tient -> S8 PASS « [ECARTE] », S4 n\'accuse pas la cle, exit 0',
+        ecarte.code === 0 && ecarte.fails.length === 0 && ecarte.s8.length === 1 &&
+        ecarte.s8[0].statut === 'PASS' && ecarte.s8[0].message.includes('[ÉCARTÉ]') &&
+        ecarte.s4Rendu === retenu.s4Rendu],
+      ['4. ecart au motif trop court -> avertissement nommant `motif`, exit 0 (jamais un FAIL)',
+        motifCourt.code === 0 && motifCourt.fails.length === 0 && motifCourt.avert.length === 1 &&
+        motifCourt.avert[0].message.includes('motif')],
+      ['5. ecart decide par « la session de build » -> avertissement nommant `decide_par`, exit 0 (meme validateur de forme que S4)',
+        parLaSession.code === 0 && parLaSession.fails.length === 0 && parLaSession.avert.length === 1 &&
+        parLaSession.avert[0].message.includes('decide_par')],
+      ['6. un ecart invalide puis un valide -> PASS « [ECARTE] » (le premier valide gagne)',
+        invalidePuisValide.code === 0 && invalidePuisValide.s8.length === 1 &&
+        invalidePuisValide.s8[0].statut === 'PASS' && invalidePuisValide.s8[0].message.includes('[ÉCARTÉ]')],
+      ['7. surface web sans aucun indice de comptes -> SANS_OBJET motive (ce qui manque est dit), pas un avertissement, exit 0',
+        sansComptes.code === 0 && sansComptes.s8.length === 1 && sansComptes.s8[0].statut === 'SANS_OBJET' &&
+        sansComptes.avert.length === 0 && sansComptes.s8[0].message.startsWith('sans objet') &&
+        sansComptes.s8[0].message.includes('aucun indice de comptes') &&
+        !sansComptes.s8[0].message.includes('aucun point d\'entrée web')],
+      ['8. temoin : le meme produit + un element « Espace client » -> S8 devient due, 1 avertissement (le lexique est lu)',
+        temoinComptes.code === 0 && temoinComptes.avert.length === 1 && temoinComptes.s8.length === 1],
+      ['9. indice de comptes sans surface web -> SANS_OBJET motive qui dit « aucun point d\'entree web », exit 0',
+        sansWeb.code === 0 && sansWeb.s8.length === 1 && sansWeb.s8[0].statut === 'SANS_OBJET' &&
+        sansWeb.avert.length === 0 && sansWeb.s8[0].message.includes('aucun point d\'entrée web') &&
+        !sansWeb.s8[0].message.includes('aucun indice de comptes')],
+      ['10. remedes du message joues : retenir (1) et ecarter (3) -> plus aucun avertissement, plus aucun FAIL',
+        retenu.avert.length === 0 && ecarte.avert.length === 0 &&
+        retenu.fails.length === 0 && ecarte.fails.length === 0],
+      ['11. non_juge declare la surete reelle et les cinq criteres, et la moitie inferee de la condition',
+        oubli.non_juge.some(t => t.includes('SÛRETÉ RÉELLE') && t.includes('CINQ CRITÈRES')) &&
+        oubli.non_juge.some(t => t.includes('condition d\'applicabilité de S8'))],
+      ['12. la methode ecrit la cle : typologie (cle, S8, avertissement), SKILL.md et schema du referentiel',
+        typologie.includes('`acces-agents`') && typologie.includes('S8') &&
+        typologie.includes('avertissement') && skill.includes('`acces-agents`') &&
+        schema.includes('`acces-agents`')]
+    ]
+    const ko = cas.filter(([, ok]) => !ok)
+    console.log('oracle-surface.mjs (branche D-256 (b), S8 acces des agents, fixtures ephemeres, verte + rouge + sans objet + remedes)')
+    for (const [libelle, ok] of cas) console.log(`  [${ok ? 'OK' : 'FAIL'}]   ${libelle}`)
+    console.log(`  ${cas.length} cas comptes : ${cas.length - ko.length} tenus, ${ko.length} en echec`)
+    if (ko.length > 0) {
+      echecs++
+      console.log(`         exits obtenus : 1=${retenu.code} 2=${oubli.code} 3=${ecarte.code} 4=${motifCourt.code} ` +
+        `5=${parLaSession.code} 6=${invalidePuisValide.code} 7=${sansComptes.code} 8=${temoinComptes.code} 9=${sansWeb.code}`)
+    }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
+}
+
 // --- branche TF-2119 : un ecart de surface implicite est une DECISION HUMAINE REFERENCEE -----
 // Fait (lot de Produit-86 du 03/11/2026) : l'onboarding a ete ecarte avec `decide_par` « la
 // session de build », S4 a rendu PASS, et le porteur juge cet ecart contraire a la loi n° 3
@@ -3170,6 +3355,13 @@ for (const o of ORACLES) {
       code: ['oracle-surface.mjs', 'SURFACE_REGISTRE', 'cle'],
       prose: ['skills/enumere-la-surface/references/typologie-surface.md',
         "Les cles de la liste close d'un registre"]
+    },
+    {
+      // D-256 (b) : la liste close de l'acces des agents (S8), une seule cle, en avertissement.
+      nom: 'SURFACE_AGENTS',
+      code: ['oracle-surface.mjs', 'SURFACE_AGENTS', 'cle'],
+      prose: ['skills/enumere-la-surface/references/typologie-surface.md',
+        "Les cles de la liste close de l'acces des agents"]
     },
     {
       nom: 'EXIGENCES_SOCLE',

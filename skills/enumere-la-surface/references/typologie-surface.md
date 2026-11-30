@@ -64,7 +64,10 @@ Côté machine, ce cas se reconnaît le plus souvent tout seul : sans aucun `poi
 libellé web, `oracle-surface` S4 rend un PASS motivé et ne réclame aucun écart. Si le produit a
 malgré tout une surface que le lexique lit comme web — une API interne exposée par des routes,
 par exemple —, la raison unique se recopie sur chacune des dix-neuf clés. Dix-neuf lignes est le prix
-de l'opposabilité : c'est délibérément moins cher que de rendre l'omission indiscernable.
+de l'opposabilité : c'est délibérément moins cher que de rendre l'omission indiscernable. Ce compte
+est celui de S4, qui échoue. La vingtième ligne du tableau ci-dessous, l'accès des agents, n'y entre
+pas : S8 la juge en avertissement seulement, et seulement si le produit a aussi des comptes (voir
+« Accès des agents (serveur MCP) »).
 
 | Candidat | Type suggéré | Origine |
 |---|---|---|
@@ -87,6 +90,7 @@ de l'opposabilité : c'est délibérément moins cher que de rendre l'omission i
 | **Aide contextuelle de champ** — **si et seulement si** le produit a un champ de saisie non trivial | `regle` (un champ dont la valeur attendue ne se déduit pas de son intitulé porte une aide ou un exemple à côté de lui) | TF-2120, Produit-86 (lot du 03/11/2026) : une page d'aide réduite aux codes de refus avait satisfait le candidat « aide » ; le produit n'offrait aucune aide au niveau du champ |
 | **Filtre et tri des listes** — **si et seulement si** le produit affiche une liste de 8 éléments ou plus | `regle` (toute liste de 8 éléments ou plus se filtre et se trie) | TF-2120, même lot : le produit listait sans filtre ni tri ; seuil repris de la règle L4 de `check_html.py` (skill `digit-ai-page-html`, forge-agents) |
 | **Garde de saisie** — **si et seulement si** le produit a un formulaire de saisie | `regle` (une valeur invalide est refusée avant l'envoi, avec un message d'erreur localisé) | TF-2120, même lot : aucune validation avant envoi |
+| **Accès des agents (serveur MCP)** — **si et seulement si** le produit a des comptes utilisateurs et des données propres à chaque compte | `point-entree` (un serveur MCP en HTTP, à adresse stable) + `regle` (un agent n'a jamais plus de droits que l'utilisateur qui l'autorise) | Étude 20261130k du pilot, D-256 (b) du 30/11/2026 : sur 19 dépôts à code lisible, 4 à 5 portent des comptes et aucun n'offre d'accès aux agents. Clé `acces-agents`, jugée par S8 en avertissement, hors des dix-neuf clés de S4 |
 
 Les lignes « lien public partageable » et « comptes d'essai vides » portent, comme l'accessibilité
 RGAA, une condition d'applicabilité que `oracle-surface` **n'infère pas** : un produit
@@ -145,6 +149,23 @@ dans l'exigence dès que le candidat est retenu :
   langue de l'interface, affiché à côté du champ, qui nomme le champ et la forme attendue. Vérifiable : pour
   chaque champ contraint, une valeur invalide n'émet aucune requête et affiche le message ; une valeur valide
   émet la requête.
+- **Accès des agents (serveur MCP)** (D-256 (b) du 30/11/2026, étude 20261130k) : cinq critères, à recopier dans
+  l'exigence dès que le candidat est retenu. Ils suivent les sources de l'étude, jamais un serveur construit : aucun
+  serveur MCP à comptes n'a été essayé (hypothèse H5 de l'étude). « Source 2 » est la spécification MCP, « Security
+  Best Practices », révision 2026-07-28 ; « source 7 », la page OWASP GenAI « LLM06:2025 Excessive Agency ».
+  1. Un jeton propre au serveur : le serveur valide l'audience du jeton (RFC 8707) et refuse tout autre jeton. Il ne
+     le transmet à aucune API aval.
+  2. Des droits identiques à ceux de l'interface. Avec 2 comptes, un agent du compte A n'obtient aucune donnée du
+     compte B ; le jeu de cas s'écrit à l'avance, et la fuite attendue est de 0.
+  3. La lecture seule par défaut : chaque outil d'écriture ou de suppression est un scope distinct, demandé au besoin
+     (scope minimal, source 2).
+  4. Une approbation humaine avant toute action destructrice, ou une raison écrite de s'en passer (parade de la
+     source 7).
+  5. Un journal par appel qui nomme l'utilisateur et l'agent, et une révocation de l'accès que l'utilisateur déclenche
+     seul.
+
+  Le candidat s'écarte avec une raison écrite et une décision humaine référencée, comme les dix-neuf autres. Raisons
+  d'écart attendues : données publiques, utilisateur unique, document autoportant, aucun outil sûr à exposer.
 - **Page 404 par langue** (P-2, TF-0804) : **cinq critères**, à recopier dans l'exigence dès
   que le candidat est retenu — (1) une 404 **par langue**, du **même gabarit** que les autres
   pages : menu complet, charte, consentement, liens de secours (accueil, plan du site, contact),
@@ -187,7 +208,9 @@ ailleurs (`redige-les-exigences/references/schema-referentiel.md`) :
 ```
 
 `element` prend l'une des dix-neuf **clés** de la liste close, dans cet ordre — c'est la même table
-que celle ci-dessus, vue par la machine :
+que celle ci-dessus, vue par la machine. Le même champ reçoit aussi les trois clés d'un registre
+(S5, section suivante) et la clé `acces-agents` (S8, section « Accès des agents (serveur MCP) ») :
+elles ne sont pas dans les dix-neuf, et S4 ne les juge pas.
 
 | Clé | Candidat |
 |---|---|
@@ -333,6 +356,58 @@ Le contrôle est neuf et opposable à des référentiels déjà scellés : une c
 bloquer, une clé présente et fausse échoue. Ce que S7 ne juge pas : que l'inventaire soit complet
 (l'oracle ignore ce que fait l'outil ; le plancher de trois fonctions est un seuil de forme) et que
 l'entrant nomme bien un outil (inféré d'un lexique fermé).
+
+## Accès des agents (serveur MCP) — candidat conditionnel, jugé en avertissement (D-256 (b))
+
+Étude 20261130k du pilot, décision D-256 (b) du 30/11/2026, option O2. Un utilisateur peut déployer des
+agents qui appellent un serveur MCP (Model Context Protocol) du produit, avec les droits de son propre compte.
+Mesure du 30/11/2026 : sur 19 dépôts à code lisible, 4 à 5 portent des comptes, et aucun n'offre cet accès ;
+nulle part n'est écrit qu'on l'a décidé ainsi. Un produit à surface web est donc invité à décider, d'office,
+**si et seulement si** il a des comptes utilisateurs et des données propres à chaque compte. Le candidat est
+**retenu** (un élément de surface, puis une exigence qui le couvre avec les cinq critères de « Critères
+d'acceptation précisés ») ou **écarté** par un écart écrit, daté et décidé par un humain, comme les dix-neuf autres.
+
+Types suggérés : `point-entree` (un serveur MCP en HTTP, à adresse stable) et `regle` (un agent n'a jamais plus
+de droits que l'utilisateur qui l'autorise).
+
+**Régime : l'avertissement, jamais un FAIL.** La règle S8 de `oracle-surface` avertit sans bloquer, comme S5, S6 et
+S7. La preuve tient en un seul témoignage, qui décrit une intention de conception et non un contrôle, et des
+référentiels déjà scellés ne doivent pas échouer sur une clé qui n'existait pas. Une vingtième clé bloquante
+dans S4 était l'option O1 de l'étude : elle n'est pas retenue. Les dix-neuf clés de S4, son régime et son FAIL
+ne changent pas, et S4 laisse passer un écart `acces-agents` sans l'accuser.
+
+### Les clés de la liste close de l'accès des agents
+
+| Clé | Candidat |
+|---|---|
+| `acces-agents` | Accès des agents (serveur MCP) |
+
+Ce que S8 juge :
+
+| État | Verdict |
+|---|---|
+| Aucun point d'entrée web énuméré, ou aucun indice de comptes | SANS_OBJET motivé, qui nomme ce qui manque |
+| Surface web + indice de comptes + candidat présent à la surface | PASS |
+| Idem + candidat absent + écart qui tient | PASS, message préfixé « [ÉCARTÉ] » |
+| Idem + candidat absent + écart qui ne tient pas | Avertissement non bloquant (SANS_OBJET) qui dit ce qui manque à l'écart |
+| Idem + candidat absent + aucun écart | Avertissement non bloquant (SANS_OBJET) qui nomme la clé |
+
+**L'indice de comptes** se lit sur le libellé de n'importe quel élément de surface, par un lexique fermé :
+compte, connexion, inscription, identifiant, espace client, profil, authentification. Un écart tient aux mêmes
+quatre conditions que ceux de S4, avec le même validateur de forme de `decide_par` (une décision humaine
+référencée : TF-2119). La présence du candidat se lit aussi d'un lexique fermé (serveur MCP, accès des agents,
+agents IA).
+
+**Ce que S8 ne juge pas** (déclaré en `non_juge`) : la sûreté réelle du serveur et ses cinq critères, qui se
+mesurent sur un serveur construit et non sur un référentiel ; la seconde moitié de la condition, « des données
+propres à chaque compte », que S8 n'infère pas ; un produit à comptes nommés autrement que par le lexique, qui
+reste invisible. Un libellé qui emploie ces mots sans comptes (« Compte rendu ») réveille l'avertissement pour
+rien, et se solde par un écart.
+
+**Règle de sortie et revue.** Le candidat est retiré de la liste s'il est écarté sur 3 produits à comptes, comme
+pour les candidats de TF-1908. Revue le 15/04/2027, ou au premier produit à comptes qui passe l'énumération avec
+ce candidat si c'est plus tôt : relire alors la section « Authorization » de la spécification MCP en vigueur, et
+rouvrir par un essai sur un serveur réel (option O4 de l'étude) si un produit le retient.
 
 ## Identifiants
 

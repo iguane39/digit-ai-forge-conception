@@ -1,7 +1,7 @@
 ---
 name: enumere-la-surface
 description: Énumère mécaniquement la surface fonctionnelle d'un produit à concevoir — objets métier, rôles, parcours, points d'entrée, règles de gestion — depuis l'entrant qualifié, et produit un SURFACE.md où chaque élément porte un identifiant stable. Inverse le sens de la génération : on énumère d'abord ce qui existe, on rédige ensuite, pour que tout élément non couvert par une exigence soit un manque nommé et non une absence silencieuse. Use when / déclencher dès qu'il faut inventorier ce qu'un produit doit couvrir avant d'écrire des exigences, lister les objets métier, rôles ou parcours d'un CDC ou d'un dépôt existant, ou vérifier qu'une spécification n'oublie pas une partie du périmètre. Ne pas déclencher pour qualifier l'entrant lui-même (→ qualifie-l-entrant), pour rédiger les exigences (→ redige-les-exigences), ni pour énumérer la surface d'un produit déjà construit à des fins de test (→ Forge Tests, qui l'énumère depuis le code exécutable).
-version: 1.6.0
+version: 1.7.0
 ---
 
 # Énumère la surface
@@ -94,12 +94,24 @@ Trois derniers (TF-2120) : **aide contextuelle de champ** (le produit a un champ
 trivial), **filtre et tri des listes** (une liste de 8 éléments ou plus) et **garde de saisie**
 (un formulaire de saisie), chacun avec son critère vérifiable. Une aide réduite aux codes
 d'erreur ne satisfait plus le candidat « aide utilisateur ».
+Un dernier candidat (D-256 (b) du 30/11/2026, étude 20261130k du pilot) est conditionnel et jugé
+**en avertissement seulement** : l'**accès des agents (serveur MCP)**, clé `acces-agents`, proposé
+si et seulement si le produit a des comptes utilisateurs et des données propres à chaque compte.
+Types suggérés : un `point-entree` (un serveur MCP en HTTP, à adresse stable) et une `regle` (un
+agent n'a jamais plus de droits que l'utilisateur qui l'autorise). S'il est retenu, l'exigence porte
+les cinq critères de la typologie ; sinon il s'écarte avec sa raison, son décideur humain et sa
+date. Il n'est pas l'une des dix-neuf clés de S4 : `oracle-surface` **S8** avertit sans bloquer
+(sans comptes énumérés, sans objet), jamais un FAIL, parce que la preuve tient en un témoignage et
+que des référentiels déjà scellés ne doivent pas échouer. Retiré de la liste s'il est écarté sur
+trois produits à comptes ; revue le 15/04/2027, ou au premier produit à comptes qui passe
+l'énumération avec lui.
 
 **L'écart s'écrit dans le référentiel, pas seulement en prose (TF-0811).** La section 3 de
 `SURFACE.md` reste le lieu où l'écart se rédige ; elle est transcrite, sans reformulation, dans
 le champ racine `ecarts_surface_implicite` — `{ element, motif, decide_par, date }`, une entrée
-par candidat écarté, `element` pris dans les dix-neuf clés de la liste close. `oracle-surface`
-(règle **S4**) juge alors chaque candidat individuellement : présent → PASS, écarté avec un
+par candidat écarté, `element` pris dans les dix-neuf clés de la liste close (S4), dans les trois
+clés d'un registre (S5) ou dans la clé `acces-agents` (S8). `oracle-surface` (règle **S4**) juge
+alors chaque candidat individuellement : présent → PASS, écarté avec un
 motif d'au moins vingt caractères → PASS imprimé « [ÉCARTÉ] », ni l'un ni l'autre → **FAIL**.
 Sans point d'entrée web énuméré, le bloc n'est pas dû et S4 rend un PASS motivé. C'est le seul
 endroit de la forge où l'oubli et la décision cessent de se ressembler. **Un écart est une

@@ -2,7 +2,8 @@
 // Usage : node oracle-surface.mjs <EXIGENCES.json> [--seuil 95]
 // CDC §7.3 — règles S1 à S3 ; S4 surface implicite SaaS (TF-0811) ; S5 surface implicite d'un
 // registre, en avertissement (TF-1655) ; S6 clé `parcours` du référentiel (TF-2253) ; S7 fonctions
-// de base de l'outil de référence, retenues ou écartées (TF-2854). Écho amont du défaut fondateur de Forge Tests :
+// de base de l'outil de référence, retenues ou écartées (TF-2854) ; S8 accès des agents (serveur MCP)
+// d'un produit à comptes, en avertissement (D-256 (b) du 30/11/2026). Écho amont du défaut fondateur de Forge Tests :
 // tout élément inventorié et non couvert est NOMMÉ, jamais fondu dans un pourcentage.
 //
 // RC-1 (retour premier produit réel) : sous le seuil, un élément non couvert reste bloquant
@@ -15,7 +16,7 @@ import {
   charger, constat, emettre, erreur, PASS, FAIL, SANS_OBJET, lexique, defautDEcart, defautDuDecideur, MOTIF_MINIMUM
 } from './_contrat.mjs'
 
-const VERSION = '1.8.0'
+const VERSION = '1.9.0'
 const SEUIL_DEFAUT = 95 // CDC question ouverte (d) : 95 % en MVP, 100 % en V1
 
 // S4 — la surface implicite : chaque candidat d'office est RETENU ou ÉCARTÉ explicitement.
@@ -247,6 +248,45 @@ for (const c of SURFACE_REGISTRE) c.re = lexique(c.motifs)
 const CLES_REGISTRE = SURFACE_REGISTRE.map(c => c.cle)
 const EST_CLE_REGISTRE = new Set(CLES_REGISTRE)
 
+// S8 — D-256 (b) du 30/11/2026 : l'accès des agents (serveur MCP) d'un produit à comptes.
+//
+// Fait (étude 20261130k du pilot, mesures du 30/11/2026) : sur 19 dépôts à code lisible, 4 à 5 portent
+// des comptes d'utilisateurs, aucun n'offre d'accès aux agents, et nulle part n'est écrit qu'on l'a
+// décidé ainsi. Le témoignage qui a ouvert l'étude décrit une intention de conception (« ils n'ont
+// jamais plus d'accès que ce que l'utilisateur propriétaire peut faire »), jamais un contrôle : la
+// preuve tient en UN témoignage. Une vingtième clé bloquante dans S4 aurait donc fait échouer, sur ce
+// seul témoignage, des référentiels déjà scellés (S4 n'infère pas la condition « comptes », tout
+// produit web aurait écrit au moins un écart). L'option O2 retient un candidat CONDITIONNEL, hors des
+// dix-neuf clés de S4, jugé en AVERTISSEMENT — même idiome que S5, S6 et S7 : un candidat ni retenu ni
+// écarté est NOMMÉ en SANS_OBJET, l'exit ne change pas. S4 ne voit pas cette clé : son régime et ses
+// dix-neuf clés sont inchangés.
+//
+// Mêmes quatre conditions d'écart que S4 (`defautDeLEcart` : clé connue, motif d'au moins 20
+// caractères, `decide_par` qui nomme une décision humaine référencée — `defautDuDecideur` —, date
+// AAAA-MM-JJ), mêmes champs (`ecarts_surface_implicite`). La condition d'applicabilité est INFÉRÉE
+// d'un lexique fermé, et dite : une surface web (les points d'entrée de S4) ET un élément de surface,
+// de n'importe quel type, dont le libellé relève de MARQUEURS_COMPTES. Sans l'un ou l'autre, la règle
+// rend un SANS_OBJET motivé qui nomme ce qui manque. « Des données propres à chaque compte », seconde
+// moitié de la condition, n'est PAS inférée : un produit à comptes sans donnée propre écarte le
+// candidat en une ligne. Règle de sortie : retiré de la liste s'il est écarté sur 3 produits à
+// comptes ; revue le 15/04/2027, ou au premier produit à comptes qui passe l'énumération avec lui.
+// Ordre et libellé repris de `enumere-la-surface/references/typologie-surface.md`, section « Les clés
+// de la liste close de l'accès des agents » ; la recette (branche TF-0854) confronte les deux tables.
+const MARQUEURS_COMPTES = ['compte', 'connexion', 'inscription', 'identifiant', 'espace client',
+  'profil', 'authentification']
+const RE_COMPTES = lexique(MARQUEURS_COMPTES)
+const SURFACE_AGENTS = [
+  {
+    cle: 'acces-agents',
+    libelle: 'Accès des agents (serveur MCP)',
+    motifs: ['serveur mcp', 'mcp', 'model context protocol', 'accès des agents', 'accès agents',
+      'accès agent', 'agents ia', 'agent ia']
+  }
+]
+for (const c of SURFACE_AGENTS) c.re = lexique(c.motifs)
+const CLES_AGENTS = SURFACE_AGENTS.map(c => c.cle)
+const EST_CLE_AGENTS = new Set(CLES_AGENTS)
+
 // TF-2119 — QUI décide d'un écart de surface implicite : une décision humaine RÉFÉRENCÉE. Les deux
 // conditions du décideur (aucune session, aucun agent, aucun build ; identifiant D-N, entrée de
 // ledger ou citation humaine datée) vivent dans `_contrat.mjs` (`defautDuDecideur`) depuis
@@ -354,7 +394,8 @@ for (const [i, e] of ref.exigences.entries()) {
     for (const [i, e] of (brut ?? []).entries()) {
       const cle = typeof e?.element === 'string' ? e.element.trim() : ''
       // TF-1655 : un écart d'un candidat de registre est jugé par S5, jamais accusé ici.
-      if (EST_CLE_REGISTRE.has(cle)) continue
+      // D-256 (b) : de même, un écart `acces-agents` est jugé par S8, en avertissement.
+      if (EST_CLE_REGISTRE.has(cle) || EST_CLE_AGENTS.has(cle)) continue
       const defaut = defautDeLEcart(e)
       if (!EST_CLE.has(cle)) {
         constats.push(constat('S4', FAIL, `ecarts_surface_implicite[${i}]`,
@@ -724,6 +765,71 @@ for (const [i, e] of ref.exigences.entries()) {
   }
 }
 
+// S8 — l'accès des agents (serveur MCP), en avertissement (D-256 (b) du 30/11/2026). Voir la table
+// SURFACE_AGENTS plus haut pour le fait et le régime.
+//   pas de surface web, ou aucun indice de comptes          -> SANS_OBJET motivé, qui nomme ce qui manque
+//   comptes + candidat présent à la surface                 -> PASS
+//   comptes + candidat absent + écart qui tient             -> PASS, message préfixé « [ÉCARTÉ] »
+//   comptes + candidat absent + écart qui ne tient pas      -> SANS_OBJET, avertissement qui dit ce qui manque
+//   comptes + candidat absent + aucun écart                 -> SANS_OBJET, avertissement qui nomme la clé
+// Le seul statut non-PASS/FAIL du contrat sert les deux cas ; ils se distinguent par le début du
+// message (« sans objet — » ou « avertissement non bloquant — »). Aucune de ces branches ne rend FAIL.
+{
+  const tous = surface ?? []
+  const c = SURFACE_AGENTS[0]
+  const brut = Array.isArray(ref.ecarts_surface_implicite) ? ref.ecarts_surface_implicite : []
+  let ecart = null
+  for (const [i, e] of brut.entries()) {
+    const cle = typeof e?.element === 'string' ? e.element.trim() : ''
+    if (!EST_CLE_AGENTS.has(cle)) continue
+    const defaut = defautDeLEcart(e, CLES_AGENTS)
+    // Le premier écart valide gagne ; un doublon invalide ne l'annule pas (même idiome que S4 et S5).
+    if (ecart?.defaut !== '') ecart = { indice: i, ecart: e, defaut }
+  }
+
+  const pointsWeb = tous.filter(s => s?.type === 'point-entree' && RE_WEB.test(`${s?.libelle ?? ''}`))
+  const indices = tous.filter(s => RE_COMPTES.test(`${s?.libelle ?? ''}`))
+  const manques = []
+  if (pointsWeb.length === 0) manques.push('aucun point d\'entrée web énuméré')
+  if (indices.length === 0) {
+    manques.push('aucun indice de comptes (aucun élément de surface dont le libellé dise : ' +
+      `${MARQUEURS_COMPTES.join(', ')})`)
+  }
+
+  if (manques.length > 0) {
+    constats.push(constat('S8', SANS_OBJET, 'surface[]',
+      `sans objet — ${manques.join(' ; ')} : l'accès des agents (serveur MCP) n'est proposé que ` +
+      'pour un produit à surface web ET à comptes utilisateurs — typologie-surface.md, « Accès des ' +
+      'agents (serveur MCP) » ; D-256 (b) du 30/11/2026'))
+  } else {
+    const contexte = `${pointsWeb.length} point(s) d'entrée web (${pointsWeb.map(s => s.id).join(', ')}) ` +
+      `et ${indices.length} indice(s) de comptes (${indices.map(s => s.id).join(', ')})`
+    const presents = tous.filter(s => c.re.test(`${s?.libelle ?? ''}`))
+    if (presents.length > 0) {
+      constats.push(constat('S8', PASS, `surface[] (${presents.map(s => s.id).join(', ')})`,
+        `« ${c.libelle} » figure à la surface énumérée — ${contexte}`))
+    } else if (ecart && ecart.defaut === '') {
+      constats.push(constat('S8', PASS, `ecarts_surface_implicite[${ecart.indice}] (${c.cle})`,
+        `[ÉCARTÉ] « ${c.libelle} » — ${String(ecart.ecart.motif).trim()} ` +
+        `(décidé par ${String(ecart.ecart.decide_par).trim()}, le ${String(ecart.ecart.date).trim()})`))
+    } else if (ecart) {
+      constats.push(constat('S8', SANS_OBJET, `ecarts_surface_implicite[${ecart.indice}] (${c.cle})`,
+        `avertissement non bloquant — « ${c.libelle} » absent de la surface, et son écart ne tient ` +
+        `pas : ${ecart.defaut}`))
+    } else {
+      constats.push(constat('S8', SANS_OBJET, `surface[] (${c.cle})`,
+        `avertissement non bloquant — « ${c.libelle} » : candidat conditionnel de la surface ` +
+        'implicite d\'un produit à comptes, absent de la surface énumérée et sans écart déclaré — ' +
+        `${contexte}. À retenir (un élément de surface, puis une exigence qui le couvre avec les ` +
+        'cinq critères de `typologie-surface.md`), ou à écarter EXPLICITEMENT en section 3 de ' +
+        '`SURFACE.md`, transcrit dans `ecarts_surface_implicite` ' +
+        `{ element: "${c.cle}", motif, decide_par, date } — decide_par nomme l'humain ET sa décision ` +
+        'référencée (D-N, entrée de ledger, citation datée). Raisons d\'écart attendues : données ' +
+        'publiques, utilisateur unique, document autoportant, aucun outil sûr à exposer'))
+    }
+  }
+}
+
 emettre({
   oracle: 'oracle-surface',
   version: VERSION,
@@ -802,6 +908,21 @@ emettre({
       'rien, soldé par `outils_de_reference: []` et son constat. L\'EXISTENCE de la décision humaine ' +
       'qu\'une fonction écartée référence, et la vérité d\'un constat de tableau vide, ne sont pas ' +
       'jugées : seule la forme l\'est. Une fonction retenue l\'est par sa couverture en exigence, ' +
-      'jamais par sa présence effective dans le produit livré (forge-tests et la MEP).'
+      'jamais par sa présence effective dans le produit livré (forge-tests et la MEP).',
+    'La SÛRETÉ RÉELLE du serveur d\'accès des agents et ses CINQ CRITÈRES d\'acceptation (S8, D-256 (b)) : ' +
+      'jeton propre au serveur à audience vérifiée, droits identiques à ceux de l\'interface avec une fuite ' +
+      'entre comptes de 0, lecture seule par défaut, approbation humaine avant toute action destructrice, ' +
+      'journal par appel et révocation par l\'utilisateur. S8 juge qu\'une décision est écrite (candidat ' +
+      'retenu à la surface, ou écarté par un écart qui tient), jamais qu\'un serveur sûr existe : ces critères ' +
+      'se mesurent sur un serveur construit (option O4 de l\'étude 20261130k, non jouée), jamais sur un ' +
+      'référentiel. Un écart ou une retenue ne dit rien de la sûreté.',
+    'La condition d\'applicabilité de S8, que S8 INFÈRE à moitié : une surface web et un indice de comptes, ' +
+      'lus sur les libellés des éléments de surface par un lexique fermé (compte, connexion, inscription, ' +
+      'identifiant, espace client, profil, authentification). Un produit à comptes nommés autrement reste ' +
+      'invisible, et un libellé qui emploie ces mots sans comptes (« Compte rendu ») réveille l\'avertissement ' +
+      'pour rien, soldé par un écart. « Des données propres à chaque compte » n\'est pas inféré. La PRÉSENCE ' +
+      'du candidat se lit aussi d\'un lexique fermé (serveur MCP, accès des agents, agents IA…). S8 avertit ' +
+      'sans bloquer : le témoignage qui la fonde est unique et des référentiels scellés ne doivent pas échouer ' +
+      'sur elle ; elle ne change jamais le verdict global.'
   ]
 })
