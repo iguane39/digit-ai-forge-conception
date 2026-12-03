@@ -2,13 +2,14 @@
 // Usage : node oracle-exigences.mjs <EXIGENCES.json>
 // CDC §7.1 — règles E1 à E6. E7-E9 : étude P-10 d'organization (EARS · ISO/IEC/IEEE 29148 ·
 // INCOSE GtWR v4), TF-0015 — 3 contrôles proposés à l'état d'étude, ici rendus exécutables.
+// E13-E14 : demandes du porteur en tâches testables, exceptions décidées (D-263 (a), D-264 (a), 03/12/2026).
 
 import {
   charger, constat, emettre, erreur, PASS, FAIL, SANS_OBJET, PALIERS, NATURES, AVANT, APRES, lexique,
   defautDEcart, defautDuDecideur, defautDeSansObjet
 } from './_contrat.mjs'
 
-const VERSION = '1.7.0'
+const VERSION = '1.8.0'
 
 // --- Checklist versionnée ---------------------------------------------------
 
@@ -580,6 +581,113 @@ const RE_EFFET = lexique(['transmis', 'transmise', 'transmet', 'transmettent', '
   }
 }
 
+// --- E13 et E14 : une demande du porteur devient une tâche testable, et rien ne la réduit en silence ----
+
+// Retours RT-119 et RT-120 de Produit-82 (lot du 02/12/2026), tranchés par le porteur le 03/12/2026 :
+// D-263 (a) et D-264 (a). Fait : 56 écrans dits jugés, 3 défauts trouvés le lendemain par le porteur ;
+// les tests suivaient les identifiants d'exigence, jamais la tâche décrite par le porteur. Et une
+// demande « le consommé en euros » (27/11) est devenue une exigence qui gardait des tokens pour les
+// clés anciennes, sans que le porteur l'ait demandé : il a dû redemander le 02/12.
+//
+// La clé racine `demandes_porteur` trace chaque remontée du porteur :
+//   { id, date, citation, tache: { geste, effet }, exigences: [ids], exceptions?: [{ texte, decision }] }
+//
+// E13 (D-263 (a)) — chaque demande est reformulée en tâche testable AVANT l'exigence : un geste (ce que
+// l'utilisateur fait) et un effet constaté (ce qu'il voit ensuite), puis rattachée à au moins une
+// exigence connue. Clé absente : avertissement non bloquant (référentiel antérieur, même idiome que
+// S6 et S7) ; `[]` dit qu'aucune remontée n'est entrée. Présente et fausse : FAIL, la demande nommée.
+//
+// E14 (D-264 (a)) — une exception qu'une exigence ajoute à une demande cite une décision D-N ; sinon
+// la demande s'applique entière. Une exigence rattachée à une demande dont l'énoncé ou le critère
+// porte un marqueur de restriction (« sauf », « hormis », « à l'exception », « gardent l'affichage »…)
+// échoue tant que la demande ne déclare pas l'exception avec sa décision. Contrôle lexical, borné aux
+// exigences rattachées à une demande : une restriction formulée hors du lexique passe (non_juge).
+const E13_MIN = 10
+const RE_DATE_ISO = /^\d{4}-\d{2}-\d{2}$/
+const RE_DECISION_DN = new RegExp(`${AVANT}D-\\d+${APRES}`, 'u')
+const MOTIFS_RESTRICTION = ['sauf', 'excepté', 'exceptée', 'à l\'exception', 'à l’exception',
+  'hormis', 'à l\'exclusion', 'à l’exclusion', 'uniquement pour', 'seulement pour',
+  'ne s\'applique pas', 'ne s’applique pas', 'garde l\'', 'garde l’', 'gardent l\'', 'gardent l’',
+  'conserve l\'', 'conserve l’', 'conservent l\'', 'conservent l’', 'reste en', 'restent en',
+  'continue d\'', 'continue d’', 'continuent d\'', 'continuent d’', 'continue de', 'continuent de']
+// `lexique` borne la fin du motif par une non-lettre : un motif qui finit par une apostrophe
+// (« gardent l'affichage ») ne passerait jamais. La fin d'un tel motif n'a pas de borne.
+const RE_RESTRICTION = new RegExp(`${AVANT}(${MOTIFS_RESTRICTION.join('|')})(?:(?<=['’])|s?${APRES})`, 'iu')
+const texteLong = (v, min) => typeof v === 'string' && v.trim().length >= min
+{
+  const brut = ref.demandes_porteur
+  const connues = new Map(exigences.filter(e => e?.id).map(e => [e.id, e]))
+  if (brut === undefined) {
+    constats.push(constat('E13', SANS_OBJET, 'demandes_porteur',
+      'avertissement non bloquant : clé racine `demandes_porteur` absente — les remontées du porteur ne ' +
+      'sont pas tracées en tâches testables (D-263 (a)). Une entrée par remontée : { id, date, citation, ' +
+      'tache: { geste, effet }, exigences: [ids] } ; `[]` si l\'entrant n\'en porte aucune'))
+    constats.push(constat('E14', PASS, 'demandes_porteur', 'aucune demande déclarée : aucune exception à juger'))
+  } else if (!Array.isArray(brut)) {
+    constats.push(constat('E13', FAIL, 'demandes_porteur',
+      'clé présente mais non tableau — attendu [{ id, date, citation, tache: { geste, effet }, exigences }]'))
+  } else if (brut.length === 0) {
+    constats.push(constat('E13', PASS, 'demandes_porteur', 'aucune remontée du porteur déclarée (`[]`)'))
+    constats.push(constat('E14', PASS, 'demandes_porteur', 'aucune demande déclarée : aucune exception à juger'))
+  } else {
+    const ids = new Set()
+    let restrictions = 0
+    for (const [i, d] of brut.entries()) {
+      const ou = d?.id ? `demandes_porteur[${i}] (${d.id})` : `demandes_porteur[${i}]`
+      // E13 — la tâche testable, puis le rattachement.
+      const defauts = []
+      if (!texteLong(d?.id, 1)) defauts.push('`id` absent')
+      else if (ids.has(d.id)) defauts.push(`\`id\` ${d.id} déjà porté par une autre demande`)
+      else ids.add(d.id)
+      if (!RE_DATE_ISO.test(String(d?.date ?? '').trim())) defauts.push('`date` absente ou hors AAAA-MM-JJ')
+      if (!texteLong(d?.citation, E13_MIN)) defauts.push(`\`citation\` (les mots du porteur) absente ou de moins de ${E13_MIN} caractères`)
+      if (!texteLong(d?.tache?.geste, E13_MIN)) defauts.push(`\`tache.geste\` (ce que l'utilisateur fait) absent ou de moins de ${E13_MIN} caractères`)
+      if (!texteLong(d?.tache?.effet, E13_MIN)) defauts.push(`\`tache.effet\` (ce qu'il constate ensuite) absent ou de moins de ${E13_MIN} caractères`)
+      const liees = Array.isArray(d?.exigences) ? d.exigences : []
+      if (liees.length === 0) defauts.push('`exigences` vide : la tâche n\'est portée par aucune exigence')
+      const inconnues = liees.filter(x => !connues.has(x))
+      if (inconnues.length > 0) defauts.push(`exigence(s) inconnue(s) du référentiel : ${inconnues.join(', ')}`)
+      constats.push(defauts.length === 0
+        ? constat('E13', PASS, ou, `tâche testable (geste et effet) portée par ${liees.join(', ')}`)
+        : constat('E13', FAIL, ou, `la remontée n'est pas reformulée en tâche testable rattachée (D-263 (a)) : ${defauts.join(' ; ')}`))
+
+      // E14 — les exceptions déclarées, puis les restrictions non déclarées.
+      const brutes = d?.exceptions
+      const valides = []
+      if (brutes !== undefined && !Array.isArray(brutes)) {
+        constats.push(constat('E14', FAIL, ou, '`exceptions` présent mais non tableau — attendu [{ texte, decision }]'))
+      } else {
+        for (const [k, x] of (brutes ?? []).entries()) {
+          const pb = []
+          if (!texteLong(x?.texte, 20)) pb.push('`texte` absent ou de moins de 20 caractères')
+          if (!RE_DECISION_DN.test(String(x?.decision ?? ''))) pb.push(`\`decision\` « ${String(x?.decision ?? '').trim()} » ne cite aucune décision D-N du porteur`)
+          if (pb.length > 0) {
+            constats.push(constat('E14', FAIL, `${ou}.exceptions[${k}]`,
+              `exception non décidée (D-264 (a)) : ${pb.join(' ; ')} — sans décision, la demande s'applique entière`))
+          } else valides.push(x)
+        }
+      }
+      for (const id of liees.filter(x => connues.has(x))) {
+        const e = connues.get(id)
+        const m = `${e?.enonce ?? ''} ${e?.critere ?? ''}`.match(RE_RESTRICTION)
+        if (!m) continue
+        restrictions++
+        constats.push(valides.length > 0
+          ? constat('E14', PASS, `${ou} -> ${id}`,
+            `[EXCEPTION DÉCIDÉE] « ${m[0].trim()} » couvert par ${valides.map(x => String(x.decision).trim()).join(', ')}`)
+          : constat('E14', FAIL, `${ou} -> ${id}`,
+            `l'exigence ${id} restreint la demande (« ${m[0].trim()} ») sans exception décidée : la demande ` +
+            's\'applique entière, ou l\'exception s\'écrit dans `exceptions` { texte, decision } avec la ' +
+            'décision D-N du porteur (D-264 (a))'))
+      }
+    }
+    if (restrictions === 0 && !constats.some(c => c.regle === 'E14' && c.statut === FAIL)) {
+      constats.push(constat('E14', PASS, 'demandes_porteur',
+        `${brut.length} demande(s) jugée(s) : aucune exigence rattachée ne la restreint`))
+    }
+  }
+}
+
 emettre({
   oracle: 'oracle-exigences',
   version: VERSION,
@@ -616,6 +724,13 @@ emettre({
       'critère de réglage ne dit qu\'« enregistré » sans nommer d\'effet, il ne juge ni que l\'effet ' +
       'nommé est le bon, ni que le produit livré l\'applique — un critère qui cite « transmis » ' +
       'passe E12 même si le code ne transmet rien. Cela relève de forge-tests, qui doit observer l\'effet.',
+    'La JUSTESSE de la tâche qu\'E13 exige (D-263 (a)) : il juge qu\'un geste et un effet sont écrits ' +
+      'et rattachés à une exigence connue, ni qu\'ils rendent fidèlement la citation du porteur, ni que ' +
+      'les parcours du produit jouent ce geste — cela relève du pan `controles` de forge-tests.',
+    'Une restriction formulée HORS du lexique d\'E14 (D-264 (a)) : « sauf », « hormis », « gardent ' +
+      'l\'… » et leurs voisins sont lus sur les seules exigences rattachées à une demande ; une ' +
+      'réduction écrite autrement, ou portée par une exigence non rattachée, passe. L\'existence de la ' +
+      'décision D-N citée n\'est pas vérifiée, sa forme seule l\'est.',
     'Le RESPECT effectif d\'une candidate retenue par le produit livré : E10 juge que le ' +
       'référentiel la porte, jamais que le code la tient. Cela relève de forge-tests et de la ' +
       'MEP, jamais d\'un référentiel d\'exigences.'

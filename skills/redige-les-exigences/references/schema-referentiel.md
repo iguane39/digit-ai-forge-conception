@@ -226,6 +226,52 @@ caractères qui dit ce qui a été relu. Un référentiel scellé avant TF-2854 
 absente avertit sans bloquer (SANS_OBJET). La **complétude** de l'inventaire et la présence effective
 de la fonction dans le produit livré ne sont pas jugées (déclarées en `non_juge`).
 
+## Les demandes du porteur (D-263 (a), D-264 (a))
+
+Chaque demande ou remontée du porteur entre dans le référentiel avec ses propres mots, puis se
+reformule en tâche testable avant de devenir une exigence. Une exception qu'une exigence lui ajoute
+cite la décision du porteur qui l'accorde ; sans elle, la demande s'applique entière. Faits du
+02/12/2026 chez Produit-82 (retours RT-119 et RT-120) : 56 écrans dits jugés sans qu'aucune tâche du
+porteur soit jouée, et une demande « en euros » réduite par l'exigence, qui gardait des tokens pour
+les clés anciennes.
+
+```json
+"demandes_porteur": [
+  {
+    "id": "DP-1",
+    "date": "2026-11-27",
+    "citation": "« affiche le consommé de chaque clé en euros »",
+    "tache": {
+      "geste": "l'opérateur ouvre la liste des identités",
+      "effet": "la colonne Consommé affiche un montant en euros pour chaque clé"
+    },
+    "exigences": ["E-031"],
+    "exceptions": [
+      {
+        "texte": "les clés créées avant le 01/11 gardent l'affichage en tokens",
+        "decision": "D-12 (a) du porteur, 2026-11-28"
+      }
+    ]
+  }
+]
+```
+
+| Champ | Contrainte vérifiée par `oracle-exigences` |
+|---|---|
+| `id` | non vide, unique parmi les demandes (E13) |
+| `date` | AAAA-MM-JJ, le jour de la demande (E13) |
+| `citation` | les mots du porteur, 10 caractères au moins (E13) |
+| `tache.geste`, `tache.effet` | ce que l'utilisateur fait, ce qu'il constate ensuite : 10 caractères au moins chacun (E13) |
+| `exigences` | au moins un identifiant, chacun connu du référentiel (E13) |
+| `exceptions` (facultatif) | `texte` de 20 caractères au moins et `decision` qui cite un identifiant D-N (E14) |
+
+E14 lit l'énoncé et le critère de chaque exigence rattachée : un marqueur de restriction (« sauf »,
+« excepté », « hormis », « à l'exception », « uniquement pour », « gardent l'… », « restent en »…)
+sans exception décidée sur la demande donne un FAIL qui nomme la demande et l'exigence. Clé absente :
+avertissement non bloquant (référentiel antérieur, aucune migration due) ; `"demandes_porteur": []`
+dit que l'entrant ne porte aucune remontée. Ni la fidélité de la tâche à la citation ni le jeu du
+geste par les parcours ne sont jugés ici : le second relève du pan `controles` de forge-tests.
+
 ## Forme d'un besoin (TF-1625)
 
 Un `besoin.enonce` se rédige **à l'infinitif, sans sujet répété** : « Déclarer une absence sans

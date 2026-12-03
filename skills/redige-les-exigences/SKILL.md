@@ -1,7 +1,7 @@
 ---
 name: redige-les-exigences
 description: Rédige le référentiel d'exigences d'un produit — chaque exigence atomique, identifiée de façon stable, assortie d'un critère d'acceptation binaire ou chiffré, d'un palier MVP/V1/V2, d'un statut fait constaté ou hypothèse, et d'un lien vers l'élément de surface couvert — puis le fait juger par quatre oracles exécutés. Produit EXIGENCES.md et EXIGENCES.json, la source unique dont toutes les vues aval sont dérivées. Use when / déclencher dès qu'il faut transformer un besoin, un cadrage ou une surface fonctionnelle en spécification opposable, écrire des exigences testables, poser des critères d'acceptation, arbitrer un périmètre MVP, ou produire le PRD d'un produit à construire. Ne pas déclencher pour qualifier l'entrant (→ qualifie-l-entrant), énumérer la surface (→ enumere-la-surface), dériver les vues aval (→ derive-les-vues), ni pour produire epics, stories ou architecture d'implémentation (→ étape C de la SaaS Forge, moteur BMAD).
-version: 1.13.0
+version: 1.14.0
 ---
 
 # Rédige les exigences
@@ -53,6 +53,9 @@ d'identifiant jamais réaffecté.
    Outil remplacé → si l'entrant nomme un outil de référence ou un usage à remplacer : chaque
                    fonction de base de l'outil est retenue (exigence) ou écartée, dans la clé
                    racine `outils_de_reference` (references/schema-referentiel.md, oracle-surface S7)
+   Demandes      → chaque remontée du porteur : une entrée de la clé racine `demandes_porteur`,
+                   sa tâche testable { geste, effet } écrite AVANT l'exigence, toute exception
+                   avec sa décision D-N (oracle-exigences E13, E14)
 5. Contrôle      → node oracles/oracle-exigences.mjs EXIGENCES.json
                    node oracles/oracle-tracabilite.mjs EXIGENCES.json
                    node oracles/oracle-surface.mjs EXIGENCES.json
@@ -108,6 +111,24 @@ l'énumération (`enumere-la-surface`) ; ici on écrit l'exigence de chaque fonc
 `oracle-surface` **S7** juge la clé : absente alors que les besoins parlent de remplacer un outil,
 il avertit sans bloquer ; présente et fausse, il échoue en nommant la fonction. Schéma :
 `references/schema-referentiel.md`.
+
+**Une remontée du porteur devient une tâche testable avant l'exigence (D-263 (a), 03/12/2026).**
+Chaque demande ou remontée du porteur est une ligne de la clé racine `demandes_porteur` : ses mots
+(`citation`), sa date, puis la tâche qu'elle décrit, `tache: { geste, effet }`, ce que l'utilisateur
+fait et ce qu'il constate ensuite. Elle se rattache ensuite aux exigences qui la portent. Le fait :
+chez Produit-82, les tests suivaient les identifiants d'exigence, jamais les tâches ; 56 écrans ont
+été dits jugés, et le porteur a trouvé 3 défauts le lendemain. `oracle-exigences` **E13** juge la
+clé : absente, il avertit sans bloquer (référentiel antérieur) ; `[]` si l'entrant n'en porte
+aucune ; présente et fausse, il échoue en nommant la demande. Le pan `controles` de forge-tests
+vérifie ensuite que les parcours jouent le geste.
+
+**Une exception à une demande du porteur se décide (D-264 (a), 03/12/2026).** Une exigence ne réduit
+jamais une demande en silence : toute exception s'écrit dans `exceptions: [{ texte, decision }]` de
+la demande, avec la décision D-N du porteur ; sans elle, la demande s'applique entière. Le fait : le
+porteur de Produit-82 a demandé le consommé en euros le 27/11 ; l'exigence a gardé des tokens pour
+les clés anciennes, et il a dû redemander le 02/12. `oracle-exigences` **E14** échoue quand une
+exigence rattachée à une demande porte une restriction (« sauf », « hormis », « gardent l'… ») sans
+exception décidée. Schéma : `references/schema-referentiel.md`, section « Les demandes du porteur ».
 
 **Un parcours se déclare pour chaque rôle (TF-2253).** Forge-tests exige un test de bout en bout
 par case « parcours × rôle », et il la lit dans le référentiel : clé racine `parcours` (une entrée

@@ -3878,6 +3878,80 @@ for (const o of ORACLES) {
   }
 }
 
+// --- branche D-263 (a) et D-264 (a) : E13 et E14, demandes du porteur ------------------------------
+// Retours RT-119 et RT-120 de Produit-82 (02/12/2026), tranches par le porteur le 03/12/2026. Le
+// referentiel de depart est la fixture verte (sans cle `demandes_porteur`). Chaque cas ajoute la cle et
+// ne juge que E13 et E14. Le rouge reel de RT-120 est rejoue : la demande « en euros » rattachee a une
+// exigence qui garde les tokens pour les cles anciennes, sans exception decidee.
+{
+  const tmp = mkdtempSync(join(tmpdir(), 'e13-'))
+  try {
+    const base = JSON.parse(readFileSync(join(VERTE, 'EXIGENCES.json'), 'utf8'))
+    const idConnu = base.exigences[0].id
+    const euros = {
+      id: 'E-931', besoin: base.exigences[0].besoin, palier: 'MVP',
+      enonce: "L'opérateur lit le consommé de chaque clé dans la liste des identités.",
+      critere: 'Le montant en euros est affiché dans la colonne Consommé ; les clés anciennes gardent l\'affichage en tokens.',
+      statut_epistemique: { nature: 'hypothèse', validation: 'fixture D-264' },
+      surface: [], hors_surface: 'affichage transverse du produit',
+      cotation: { impact: 3, confiance: 3, effort: 2 }
+    }
+    const demande = (extra = {}) => ({
+      id: 'DP-1', date: '2026-11-27', citation: '« affiche le consommé en euros »',
+      tache: { geste: "l'opérateur ouvre la liste des identités", effet: 'la colonne Consommé affiche un montant en euros' },
+      exigences: [idConnu], ...extra
+    })
+    const juger = (nom, demandes, exigenceEnPlus) => {
+      const ref = JSON.parse(JSON.stringify(base))
+      if (demandes !== undefined) ref.demandes_porteur = demandes
+      if (exigenceEnPlus) ref.exigences.push(exigenceEnPlus)
+      const chemin = join(tmp, `${nom}.json`)
+      writeFileSync(chemin, JSON.stringify(ref), 'utf8')
+      const r = lancer('oracle-exigences.mjs', [chemin])
+      const constats = r.rapport?.constats ?? []
+      return {
+        code: r.code,
+        e13: constats.filter(x => x.regle === 'E13'),
+        e14: constats.filter(x => x.regle === 'E14'),
+        autres: constats.filter(x => x.statut === 'FAIL' && !['E13', 'E14'].includes(x.regle))
+      }
+    }
+    const temoin = lancer('oracle-exigences.mjs', [join(VERTE, 'EXIGENCES.json')])
+    const absente = juger('absente')
+    const vide = juger('vide', [])
+    const tenue = juger('tenue', [demande()])
+    const sansTache = juger('sans-tache', [demande({ tache: { geste: 'ouvrir' } })])
+    const inconnue = juger('inconnue', [demande({ exigences: ['E-999'] })])
+    const rt120 = juger('rt120', [demande({ exigences: ['E-931'] })], euros)
+    const decidee = juger('decidee', [demande({ exigences: ['E-931'], exceptions: [{ texte: 'les clés créées avant le 01/11 gardent les tokens', decision: 'D-12 (a) du porteur, 2026-11-28' }] })], euros)
+    const sansDN = juger('sans-dn', [demande({ exigences: ['E-931'], exceptions: [{ texte: 'les clés créées avant le 01/11 gardent les tokens', decision: 'choix de la session de build' }] })], euros)
+    const entiere = juger('entiere', [demande({ exigences: ['E-931'] })], { ...euros, critere: 'Le montant en euros est affiché dans la colonne Consommé pour chaque clé.' })
+    const lire = (chemin) => readFileSync(join(ICI, '..', ...chemin.split('/')), 'utf8')
+    const skill = lire('skills/redige-les-exigences/SKILL.md')
+    const schema = lire('skills/redige-les-exigences/references/schema-referentiel.md')
+    const seul = (l, statut) => l.length >= 1 && l.every(x => x.statut === statut)
+    const cas = [
+      ['1. cle absente -> E13 avertissement SANS_OBJET, exit inchange', seul(absente.e13, 'SANS_OBJET') && absente.code === temoin.code],
+      ['2. cle vide [] -> E13 PASS', seul(vide.e13, 'PASS') && seul(vide.e14, 'PASS')],
+      ['3. demande avec tache et exigence connue -> E13 PASS, E14 PASS, exit inchange', seul(tenue.e13, 'PASS') && seul(tenue.e14, 'PASS') && tenue.code === temoin.code],
+      ['4. rouge : tache sans effet -> E13 FAIL qui nomme DP-1 et tache.effet', sansTache.e13.some(x => x.statut === 'FAIL' && x.ou.includes('DP-1') && x.message.includes('tache.effet')) && sansTache.code === 1],
+      ['5. rouge : exigence inconnue -> E13 FAIL qui nomme E-999', inconnue.e13.some(x => x.statut === 'FAIL' && x.message.includes('E-999'))],
+      ['6. rouge reel RT-120 : « gardent l\'affichage en tokens » sans exception -> E14 FAIL qui nomme DP-1 et E-931', rt120.e14.some(x => x.statut === 'FAIL' && x.ou.includes('DP-1') && x.ou.includes('E-931')) && rt120.code === 1 && rt120.autres.length === 0],
+      ['7. remede : exception declaree avec D-N -> E14 PASS [EXCEPTION DECIDEE]', seul(decidee.e14, 'PASS') && decidee.e14.some(x => x.message.includes('EXCEPTION'))],
+      ['8. rouge : exception sans D-N -> E14 FAIL (et la restriction reste non couverte)', sansDN.e14.filter(x => x.statut === 'FAIL').length === 2],
+      ['9. remede : la demande s\'applique entiere (critere sans restriction) -> E14 PASS', seul(entiere.e14, 'PASS') && entiere.code === temoin.code],
+      ['10. SKILL.md et schema-referentiel.md decrivent E13 et E14', skill.includes('E13') && skill.includes('E14') && schema.includes('demandes_porteur') && schema.includes('E14')]
+    ]
+    const ko = cas.filter(([, ok]) => !ok)
+    console.log('oracle-exigences.mjs (branche D-263 (a) et D-264 (a), E13 et E14 : demandes du porteur, fixtures ephemeres, rouge reel RT-120 + 2 remedes)')
+    for (const [libelle, ok] of cas) console.log(`  [${ok ? 'OK' : 'FAIL'}]   ${libelle}`)
+    console.log(`  ${cas.length} cas comptes : ${cas.length - ko.length} tenus, ${ko.length} en echec`)
+    if (ko.length > 0) echecs++
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
+}
+
 // --- branche TF-1564 : CM2 (processus) et C5 (invariants du metier, avertissement non bloquant) ----
 // Retour Produit-12 du 01/10/2026 (RC-6) : aucun artefact de conception ne portait le modele du
 // metier. CM2 n'est pas jouee par la rouge generale (sa section « Processus » manque, CM1 la dit) :
