@@ -103,14 +103,14 @@ format — il est jugé sur la seule présence de ses candidats. Aucune migratio
 
 Dû au niveau Complexe : artefact absent = exit 2 (NON_JUGE chez l'agrégateur), jamais FAIL.
 
-## `oracle-ears` v1.0.0
+## `oracle-ears` v1.1.0
 
 | | |
 |---|---|
 | **Domaine** | Scoring EARS par patron strict (ubiquitous, event-driven, state-driven, optional, unwanted) et ambiguïté lexicale — TF-0101 |
 | **Artefact jugé** | `EXIGENCES.json` |
 | **Invocation** | `node oracles/oracle-ears.mjs <EXIGENCES.json>` |
-| **Règles** | EA1 classification stricte (échec seulement quand « Si » ne peut être tranché entre optional/unwanted, faute de marqueur de polarité identifiable ou en présence des deux) · EA2 ambiguïté lexicale (quantificateurs/atténuateurs INCOSE R7, liste fermée distincte de la liste noire E4) · EA3 cohérence du `patron_ears` déclaré (facultatif) avec le patron calculé |
+| **Règles** | EA1 classification stricte (échec seulement quand « Si » ne peut être tranché entre optional/unwanted, faute de marqueur de polarité identifiable ou en présence des deux) · EA2 ambiguïté lexicale (quantificateurs/atténuateurs INCOSE R7, liste fermée distincte de la liste noire E4) · EA3 cohérence du `patron_ears` déclaré (facultatif) avec le patron calculé · EA4 traitement asynchrone sans ses quatre réponses observables (TF-0376) · EA5 authentification sans le cycle de vie de la session (TF-0376) · EA6 refus sans son message, son geste et sa cause distinguée (TF-0570) ; un passage de sens technique (plafond chiffré en monnaie ou qualifié de budget, code de refus HTTP) n'est pas lu comme un refus (TF-3121) · EA7 dépendance externe sans son indisponibilité ni le sort du geste (TF-0576) · EA8 identité déléguée sans sa contrepartie observable (TF-0592) · EA9 stratégie de tests sans ses périmètres, leur état, les refus et les chemins techniques (TF-0603) |
 | **Fixtures** | `oracles/fixtures/ears-verte` · `oracles/fixtures/ears-rouge` (dédiées, pas les fixtures partagées) |
 | **`non_juge`** | La justesse du déclencheur reconnu · la désambiguïsation optional/unwanted reste une heuristique lexicale, pas sémantique · l'ambiguïté lexicale hors liste fermée |
 
