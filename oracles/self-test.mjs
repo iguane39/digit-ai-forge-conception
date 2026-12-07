@@ -680,6 +680,92 @@ for (const o of ORACLES) {
   }
 }
 
+// --- branche TF-3121 : EA6 admet les termes de SENS TECHNIQUE, jamais un refus metier ----
+// Constat du retour Produit-82 (06/12/2026), recidive du 10/11/2026 sur ENF-10 : EA6 se
+// declenchait sur « plafond » (borne BUDGETAIRE) et sur « refus » (CODE de reponse) dans trois
+// exigences, et le redacteur les reformulait pour faire taire la regle. La decision (R-58,
+// 07/12/2026) : EA6 admet des exceptions de sens technique -- le terme employe comme grandeur
+// ou comme code de reponse --, pas comme refus metier sans contrepartie. Deux sens, sur la
+// verte EARS : une exigence ajoutee par cas, EA6 lu sur elle seule.
+//   ROUGE avant correctif / VERT apres -- grandeur budgetaire et code de reponse : SANS_OBJET ;
+//   VERT avant ET apres -- le refus metier nu, la borne de QUANTITE (« plafond de 10
+//   documents », le cas Approval de la fixture rouge), un vrai refus a cote d'un plafond
+//   budgetaire : FAIL ; et le meme refus pourvu de sa contrepartie : PASS.
+{
+  const tmp = mkdtempSync(join(tmpdir(), 'forge-conception-tf3121-'))
+  try {
+    const base = JSON.parse(readFileSync(EARS_VERTE, 'utf8'))
+    const juger = (nom, { enonce, critere }) => {
+      const ref = JSON.parse(JSON.stringify(base))
+      ref.exigences.push({ ...ref.exigences[0], id: 'EA-T21', enonce, critere })
+      delete ref.exigences[ref.exigences.length - 1].patron_ears
+      const chemin = join(tmp, `EXIGENCES-${nom}.json`)
+      writeFileSync(chemin, JSON.stringify(ref, null, 2) + '\n')
+      const r = lancer('oracle-ears.mjs', [chemin])
+      const ea6 = (r.rapport?.constats ?? []).find(c => c.regle === 'EA6' && String(c.ou).includes('EA-T21'))
+      return { statut: ea6?.statut, message: ea6?.message ?? '', brut: r.brut }
+    }
+
+    const grandeur = juger('grandeur-euros', {
+      enonce: 'Le plafond mensuel est de 50 €.',
+      critere: 'La configuration du projet porte la valeur 50 € pour ce montant mensuel.'
+    })
+    const budgetaire = juger('plafond-budgetaire', {
+      enonce: 'Le plafond budgétaire annuel est porté dans la configuration du projet.',
+      critere: 'La configuration du projet contient le plafond budgétaire annuel.'
+    })
+    const codeReponse = juger('code-de-refus', {
+      enonce: "L'API répond avec le code de refus HTTP 403 lorsque le jeton est absent.",
+      critere: 'La réponse porte le statut 403.'
+    })
+    const refusNu = juger('refus-metier-nu', {
+      enonce: 'Le système refuse tout document de plus de 100 Mo.',
+      critere: 'Un document de plus de 100 Mo est refusé.'
+    })
+    const plafondQuantite = juger('plafond-de-quantite', {
+      enonce: 'Le plafond est de 10 documents par demande.',
+      critere: 'Un onzième document de la demande est écarté.'
+    })
+    const melange = juger('plafond-budgetaire-et-refus', {
+      enonce: 'Le plafond mensuel est de 50 €, et le système refuse toute commande au-delà.',
+      critere: 'Une commande au-delà du plafond mensuel est refusée.'
+    })
+    const pourvu = juger('refus-pourvu', {
+      enonce: 'Le plafond mensuel est de 50 €, et le système refuse toute commande au-delà.',
+      critere: "Le refus affiche le message « plafond atteint » avec le geste indiqué : demander un relèvement, sous un code de motif propre à cette cause."
+    })
+
+    const cas = [
+      ['ROUGE->VERT : « plafond mensuel de 50 EUR » (grandeur) ne declenche plus EA6',
+        grandeur.statut === 'SANS_OBJET'],
+      ['ROUGE->VERT : « plafond budgetaire » (qualifie) ne declenche plus EA6',
+        budgetaire.statut === 'SANS_OBJET'],
+      ['ROUGE->VERT : « code de refus HTTP 403 » (code de reponse) ne declenche plus EA6',
+        codeReponse.statut === 'SANS_OBJET'],
+      ['VERT : un refus metier sans contrepartie echoue toujours (FAIL, reponses nommees)',
+        refusNu.statut === 'FAIL' && refusNu.message.includes("message vu par l'utilisateur")],
+      ['VERT : la borne de QUANTITE « plafond de 10 documents » echoue toujours',
+        plafondQuantite.statut === 'FAIL'],
+      ['VERT : un vrai refus a cote d\'un plafond budgetaire echoue toujours',
+        melange.statut === 'FAIL'],
+      ['VERT : le meme refus pourvu de son message, son geste et sa cause PASSE',
+        pourvu.statut === 'PASS']
+    ]
+    const ko = cas.filter(([, ok]) => !ok)
+    console.log('oracle-ears.mjs (branche TF-3121, fixtures ephemeres, 2 sens)')
+    for (const [libelle, ok] of cas) console.log(`  [${ok ? 'OK' : 'FAIL'}]   ${libelle}`)
+    console.log(`  ${cas.length} cas comptes : ${cas.length - ko.length} tenus, ${ko.length} en echec`)
+    if (ko.length > 0) {
+      echecs++
+      for (const [nom, j] of Object.entries({ grandeur, budgetaire, codeReponse, refusNu, plafondQuantite, melange, pourvu })) {
+        console.log(`         ${nom} : ${j.statut} ${j.message.slice(0, 120)}`)
+      }
+    }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
+}
+
 // --- branche TF-2283 : E8 exempte un litteral CITE, jamais le pronom nu -----------------
 // Constat de TF-2226 : un critere qui cite l'attendu Cloudflare `always_use_https = on` etait
 // refuse (« absolus/pronoms non vérifiables : on »), la valeur d'API etant lue comme le pronom

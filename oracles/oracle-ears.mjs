@@ -105,7 +105,7 @@ const REPONSES_AUTH = [
   { cle: 'renouvellement silencieux', motifs: ['renouvel', 'rafraîchi', 'rafraichi', 'refresh', 'silencieux', 'prolong'] },
   { cle: "détection d'expiration", motifs: ['détect', 'detect', 'expiré', 'expire', '401', 'invalide', 'révoqu', 'revoqu'] },
   { cle: 'restauration du contexte', motifs: ['restaur', 'contexte', 'brouillon', 'reprend', 'conserv', 'retour à la page'] },
-  // TF-0397 (lot client-a-cockpit-ia, 20/08) — la PORTÉE du geste délégué, cinquième réponse due.
+  // TF-0397 (lot Produit-77, 20/08) — la PORTÉE du geste délégué, cinquième réponse due.
   // Déléguer un geste à un fournisseur d'identité, c'est choisir OÙ IL S'ARRÊTE — et le défaut
   // d'un fournisseur est toujours le plus large : l'omission vaut adoption. Mesuré : la spec de
   // bascule EasyAuth n'avait nulle part décidé où s'arrête la déconnexion ; le produit a appelé
@@ -146,6 +146,28 @@ const DECLENCHEURS_REFUS = [
   // au-delà de 12 mois » — une BORNE DE QUANTITÉ, pas un refus. Un déclencheur qui attrape une
   // borne attrape la moitié des exigences chiffrées, et une règle bruyante se fait contourner
   // au lieu de se corriger (R-33 bis). Un refus se nomme : refuser, rejeter, interdire, plafonner.
+]
+
+// TF-3121 (07/12/2026, retour Produit-82, recidive du 10/11/2026 sur ENF-10) — EA6 lit un
+// VOCABULAIRE, et deux de ses mots ont un SENS TECHNIQUE qui n'est pas un refus metier : « plafond »
+// employe comme GRANDEUR (« le plafond mensuel est de 50 € », une borne budgetaire, rien n'est
+// refuse a un utilisateur) et « refus » employe comme CODE de reponse (« code de refus HTTP 403 »).
+// Trois exigences ont ete reformulees pour faire taire la regle — la conformite de facade que
+// R-33 bis condamne. Decision R-58 : EA6 admet des exceptions de sens technique. Chaque exception
+// est un PASSAGE ecarte de la lecture, jamais le mot : un refus metier ailleurs dans la meme
+// exigence reveille toujours la regle, et « plafond de 10 documents » (borne de QUANTITE, le cas
+// Approval) la reveille aussi — seule une grandeur chiffree en monnaie, ou qualifiee de budget,
+// de cout ou de depense, sort du jeu. Motifs ecrits sur le texte PLIE sans accent, en minuscules.
+const SENS_TECHNIQUE_REFUS = [
+  // plafond qualifie : « plafond budgetaire », « plafond de budget », « plafond de couts »
+  /\bplafon(?:d|ne)s?\s+(?:budgetaires?|de\s+(?:budget|couts?|depenses?|facturation))\b/g,
+  // plafond chiffre en monnaie : « plafond mensuel de 50 € » ; l'ecart ne porte aucun chiffre,
+  // donc « plafond de 10 documents et de 50 € » ne s'y rattache pas
+  /\bplafon(?:d|ne)s?\b[^\d.;]{0,40}?\d[\d\s.,]*\s?[km]?(?:€|eur\b|euros?\b|\$|usd\b|dollars?\b)/g,
+  // refus comme code de reponse : « code de refus », « refus HTTP 403 », « 403 (refus) »
+  /\bcodes?\s+(?:http\s+)?(?:de\s+)?refus\b(?:\s+(?:http|[45]\d\d)\b)*/g,
+  /\brefus\w*\s*\(?\s*(?:code|statut|status|http)\s*(?:http\s*)?[45]\d\d\b\)?/g,
+  /\b[45]\d\d\s*\(\s*refus\w*\s*\)/g
 ]
 
 //: Les trois reponses dues des qu'un refus est specifie. L'ordre est celui du cout constate :
@@ -347,6 +369,8 @@ const _reStem = (t) => {
 }
 const mentionne = (texte, termes) => { const plie = pliSansAccent(texte); return termes.some(t => _reTerme(t).test(plie)) }
 const mentionneRadical = (texte, radicaux) => { const plie = pliSansAccent(texte); return radicaux.some(t => _reStem(t).test(plie)) }
+// TF-3121 : le texte d'une exigence privé des passages où un déclencheur d'EA6 a un sens technique.
+const sansSensTechniqueRefus = (texte) => SENS_TECHNIQUE_REFUS.reduce((t, re) => t.replace(re, ' '), pliSansAccent(texte))
 
 /**
  * Les réponses MANQUANTES parmi celles dues. Nommées, jamais comptées : c'est la réponse
@@ -464,8 +488,10 @@ for (const [i, e] of exigences.entries()) {
   }
 
   // EA6 — refus spécifié : la contrepartie observable est due (TF-0570).
-  if (!mentionne(texte, DECLENCHEURS_REFUS)) {
-    constats.push(constat('EA6', SANS_OBJET, ou, 'aucun refus spécifié — rien à exiger'))
+  if (!mentionne(sansSensTechniqueRefus(texte), DECLENCHEURS_REFUS)) {
+    constats.push(constat('EA6', SANS_OBJET, ou, mentionne(texte, DECLENCHEURS_REFUS)
+      ? 'déclencheur de sens technique seulement (grandeur chiffrée ou code de réponse), aucun refus métier — rien à exiger'
+      : 'aucun refus spécifié — rien à exiger'))
   } else {
     const manque = reponsesManquantes(texte, REPONSES_REFUS)
     constats.push(manque.length === 0
@@ -552,6 +578,13 @@ emettre({
       "justesse : « un message est affiché » satisfait la règle sans dire lequel, et « réessayer » " +
       'la satisfait aussi alors que c’est précisément l’instruction fausse qui a fait naître la ' +
       "règle. Le texte du message relève de la revue humaine, pas d'un oracle lexical.",
+    "EA6 écarte les passages de SENS TECHNIQUE (TF-3121) par une liste fermée de formes : un plafond " +
+      'chiffré en monnaie ou qualifié de budget, de coût ou de dépense, et « code de refus » ou « refus ' +
+      "HTTP 403 ». Une grandeur ou un code dit autrement (« plafond de 50 crédits », « réponse 403 ») " +
+      "reste lu comme un refus, et se corrige en le qualifiant, pas en élargissant la liste au cas " +
+      "par cas. Un refus MÉTIER écrit à côté d'une grandeur écartée réveille la règle : le passage " +
+      "est écarté, jamais l'exigence. Pour la même raison, un « plafond » NU répété ailleurs dans " +
+      "l'exigence, sans montant ni qualificatif, reste lu comme un refus : on le chiffre ou on le qualifie.",
     'EA8 lit une DÉLÉGATION NOMMÉE, pas une architecture d\'identité : une exigence qui confie ' +
       "l'authentification à un tiers sans employer aucun des termes de la liste passe en " +
       "SANS_OBJET — même limite qu'EA7, et elle se corrige en NOMMANT le fournisseur.",
